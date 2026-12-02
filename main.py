@@ -4,6 +4,7 @@ CS 3080 Python Final Project
 '''
 
 import csv
+import math
 import numpy as np
 
 # column names
@@ -30,6 +31,10 @@ WEIGHTS = {
 }
 
 PRE_FINAL_CATEGORIES = ["assignments", "quizzes", "midterm"]
+
+# Grade planning assumptions
+ASSUMED_PROJECT = 85.0
+TARGET_GRADE = 70.0
 
 
 # Student class
@@ -216,13 +221,82 @@ def predict_exam(grade, m, b):
     return max(0.0, min(100.0, m * grade + b))
 
 
-# Test regression
+# Weighted points before the final / project assumption if pending
+def get_pre_exam_points(student):
+    total = 0
+
+    for category in PRE_FINAL_CATEGORIES:
+        for assessment in CATEGORIES[category]:
+            if student.grades[assessment] == "":
+                return None, None
+
+        grade = student.calculate_category_grade(category)
+        if grade is None:
+            return None, None
+
+        total += grade * WEIGHTS[category]
+
+    project = student.calculate_category_grade("project")
+    if student.grades["project"] == "":
+        project = ASSUMED_PROJECT
+
+    if project is None:
+        return None, None
+
+    total += project * WEIGHTS["project"]
+    return total, project
+
+
+# Project final course grade / use actual final if available
+def project_course_grade(student, predicted_exam):
+    total, project = get_pre_exam_points(student)
+    if total is None:
+        return None
+
+    exam = student.calculate_category_grade("final_exam")
+    if student.grades["final_exam"] == "":
+        exam = predicted_exam
+
+    if exam is None:
+        return None
+
+    # Projected grade = weighted points + final exam contribution
+    return total + exam * WEIGHTS["final_exam"]
+
+
+# Final exam score needed to reach target
+def required_final_exam(student):
+    total, project = get_pre_exam_points(student)
+    if total is None or student.grades["final_exam"] != "":
+        return None
+
+    # Required exam = (target - weighted points) / exam weight
+    return (TARGET_GRADE - total) / WEIGHTS["final_exam"]
+
+
+# Format exam goal / round minimum upward
+def format_exam_goal(required):
+    if required is None:
+        return "N/A"
+    if required > 100:
+        return "Not attainable through final alone"
+    if required <= 0:
+        return "0.00% (target attainable with zero)"
+
+    return f"{math.ceil(required * 100) / 100:.2f}%"
+
+
+# Test regression and grade planning
 def main():
     try:
         current = load_students("students.csv")
         historical = load_students("historical_grades.csv")
 
-        print("Linear Regression Test - Synthetic Data")
+        print("Regression and Grade Planning Test - Synthetic Data")
+        print(f"Assumed project grade (if pending): {ASSUMED_PROJECT:.2f}%")
+        print(f"Target course grade: {TARGET_GRADE:.2f}%")
+        m = b = None
+        x_train = []
         try:
             # Check that records use the same snapshot
             snapshots = {student.snapshot for student in current + historical}
@@ -253,25 +327,27 @@ def main():
 
         except ValueError as error:
             print("Predictions unavailable:", error)
-            for student in current:
-                grade = student.calculate_current_grade(PRE_FINAL_CATEGORIES)
-                if grade is None:
-                    print(f"{student.student_id}: Current grade N/A")
-                else:
-                    print(f"{student.student_id}: Current grade {grade:.2f}%")
-            return
+            m = b = None
 
-        print("\nCurrent student predictions:")
+        print("\nCurrent student grade planning:")
         for student in current:
             grade = student.calculate_current_grade(PRE_FINAL_CATEGORIES)
-            prediction = predict_exam(grade, m, b)
+            prediction = predict_exam(grade, m, b) if m is not None else None
+            projected = project_course_grade(student, prediction)
+            required = required_final_exam(student)
+            total, project = get_pre_exam_points(student)
 
-            if prediction is None:
-                print(f"{student.student_id}: Prediction N/A")
-            else:
-                print(f"{student.student_id}: Grade {grade:.2f}% | Estimated exam {prediction:.2f}%")
-                if grade < min(x_train) or grade > max(x_train):
-                    print("  Outside training range / less reliable estimate")
+            print(f"\n{student.student_id}")
+            print("  Current grade:", "N/A" if grade is None else f"{grade:.2f}%")
+            print("  Estimated exam:", "N/A" if prediction is None else f"{prediction:.2f}%")
+            if prediction is not None and (grade < min(x_train) or grade > max(x_train)):
+                print("  Outside training range / less reliable estimate")
+
+            if project is not None:
+                label = "Assumed project" if student.grades["project"] == "" else "Actual project"
+                print(f"  {label}: {project:.2f}%")
+            print("  Projected course grade:", "N/A" if projected is None else f"{projected:.2f}%")
+            print(f"  Exam needed for {TARGET_GRADE:.2f}%: {format_exam_goal(required)}")
 
     except (OSError, ValueError, csv.Error) as error:
         print("Error:", error)
