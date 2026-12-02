@@ -11,10 +11,11 @@ from student import load_students, PRE_FINAL_CATEGORIES
 from analysis import (ASSUMED_PROJECT, TARGET_GRADE, get_regression_data,
                       fit_regression, predict_exam, get_pre_exam_points,
                       project_course_grade, required_final_exam, format_exam_goal)
-from support import classify_support, get_recommendations
+from support import classify_support, get_recommendations, create_outreach_message
+from reporting import save_outreach_messages
 
 
-# Test support classifications
+# Test support classifications and outreach
 def main():
     try:
         current = load_students("students.csv")
@@ -59,6 +60,7 @@ def main():
 
         print("\nCurrent student academic support:")
         counts = Counter()
+        messages = []
         for student in current:
             grade = student.calculate_current_grade(PRE_FINAL_CATEGORIES)
             prediction = predict_exam(grade, m, b) if m is not None else None
@@ -70,6 +72,10 @@ def main():
                 student.count_missing_assessments(), prediction)
             recommendations = get_recommendations(student, grade, prediction, category)
             counts[category] += 1
+
+            message = create_outreach_message(student, grade, prediction, category)
+            if message is not None:
+                messages.append(message)
 
             print(f"\n{student.student_id}")
             print("  Current grade:", "N/A" if grade is None else f"{grade:.2f}%")
@@ -92,6 +98,11 @@ def main():
         for category in ("Priority Academic Outreach", "Follow-Up Recommended",
                          "On Track", "Insufficient Information"):
             print(f"{category}: {counts[category]}")
+
+        filename = save_outreach_messages(messages)
+        print("\nSimulated outreach drafts:", len(messages))
+        print("Saved to:", filename)
+        print("No messages sent.")
 
     except (OSError, ValueError, csv.Error) as error:
         print("Error:", error)
