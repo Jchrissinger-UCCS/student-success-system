@@ -7,21 +7,26 @@ import csv
 from collections import Counter
 import numpy as np
 
-from student import load_students, PRE_FINAL_CATEGORIES
+from student import load_students, PRE_FINAL_CATEGORIES, CATEGORIES
 from analysis import (ASSUMED_PROJECT, TARGET_GRADE, get_regression_data,
                       fit_regression, predict_exam, get_pre_exam_points,
-                      project_course_grade, required_final_exam, format_exam_goal)
+                      project_course_grade, required_final_exam)
 from support import classify_support, get_recommendations, create_outreach_message
-from reporting import save_outreach_messages
+from reporting import (save_outreach_messages, save_student_analysis,
+                       print_student_report)
 
 
-# Test support classifications and outreach
+# Run student analysis and save reports
 def main():
     try:
         current = load_students("students.csv")
         historical = load_students("historical_grades.csv")
 
-        print("Academic Support Test - Synthetic Data")
+        print("Student Success and Early Intervention System")
+        print("Synthetic data only / academic support demonstration")
+        print("Snapshot:", ", ".join(sorted({student.snapshot for student in current})))
+        print("Current grade and model input: assignments, quizzes and midterm")
+        print("Estimates are for planning, not guaranteed outcomes.")
         print(f"Assumed project grade (if pending): {ASSUMED_PROJECT:.2f}%")
         print(f"Target course grade: {TARGET_GRADE:.2f}%")
         m = b = None
@@ -58,9 +63,9 @@ def main():
             print("Predictions unavailable:", error)
             m = b = None
 
-        print("\nCurrent student academic support:")
         counts = Counter()
         messages = []
+        results = []
         for student in current:
             grade = student.calculate_current_grade(PRE_FINAL_CATEGORIES)
             prediction = predict_exam(grade, m, b) if m is not None else None
@@ -77,29 +82,35 @@ def main():
             if message is not None:
                 messages.append(message)
 
-            print(f"\n{student.student_id}")
-            print("  Current grade:", "N/A" if grade is None else f"{grade:.2f}%")
-            print("  Estimated exam:", "N/A" if prediction is None else f"{prediction:.2f}%")
-            if prediction is not None and (grade < min(x_train) or grade > max(x_train)):
-                print("  Outside training range / less reliable estimate")
+            # Save student results for reports
+            result = {
+                "student_id": student.student_id,
+                "year": student.year,
+                "semester": student.semester,
+                "snapshot": student.snapshot,
+                "current_grade": grade,
+                "estimated_exam": prediction,
+                "project_grade_used": project,
+                "project_basis": ("Assumed" if student.grades["project"] == "" else "Actual") if project is not None else "",
+                "projected_course_grade": projected,
+                "target_grade": TARGET_GRADE,
+                "required_exam": required,
+                "missing_assignments": student.count_missing_assignments(),
+                "missing_assessments": student.count_missing_assessments(),
+                "missing_work": student.get_missing_assessments(),
+                "support_category": category,
+                "reasons": reasons,
+                "recommendations": recommendations,
+                "outside_training_range": (grade < min(x_train) or grade > max(x_train)) if prediction is not None else None
+            }
+            for group in CATEGORIES:
+                result[group + "_grade"] = student.calculate_category_grade(group)
+            results.append(result)
 
-            if project is not None:
-                label = "Assumed project" if student.grades["project"] == "" else "Actual project"
-                print(f"  {label}: {project:.2f}%")
-            print("  Projected course grade:", "N/A" if projected is None else f"{projected:.2f}%")
-            print(f"  Exam needed for {TARGET_GRADE:.2f}%: {format_exam_goal(required)}")
-            print("  Missing assignments:", student.count_missing_assignments())
-            print("  Missing assessments:", student.count_missing_assessments())
-            print("  Support category:", category)
-            print("  Reasons:", "; ".join(reasons))
-            print("  Recommendations:", "; ".join(recommendations))
-
-        print("\nAcademic Support Summary")
-        for category in ("Priority Academic Outreach", "Follow-Up Recommended",
-                         "On Track", "Insufficient Information"):
-            print(f"{category}: {counts[category]}")
-
+        print_student_report(results, counts)
+        analysis_file = save_student_analysis(results)
         filename = save_outreach_messages(messages)
+        print("\nStudent analysis saved to:", analysis_file)
         print("\nSimulated outreach drafts:", len(messages))
         print("Saved to:", filename)
         print("No messages sent.")
