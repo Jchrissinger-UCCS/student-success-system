@@ -24,6 +24,12 @@ def main():
         current = load_students("students.csv")
         historical = load_students("historical_grades.csv")
 
+        # Check for duplicate student IDs across both files
+        current_ids = {student.student_id for student in current}
+        historical_ids = {student.student_id for student in historical}
+        if current_ids & historical_ids:
+            raise ValueError("Duplicate student ID across current and historical data")
+
         print("Student Success and Early Intervention System")
         print("Synthetic data only / academic support demonstration")
         print("Snapshot:", ", ".join(sorted({student.snapshot for student in current})))
@@ -136,7 +142,9 @@ def main():
 
     except (OSError, ValueError, csv.Error) as error:
         print("Error:", error)
+        print("Output files may be incomplete or from a previous run. Do not use them.")
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
