@@ -1,8 +1,11 @@
 import csv
 import math
 from pathlib import Path
+import numpy as np
+import matplotlib.pyplot as plt
 
 from analysis import format_exam_goal
+from student import CATEGORIES
 
 
 # Save simulated outreach drafts / overwrite each run
@@ -107,4 +110,101 @@ def save_student_analysis(results):
                     row[field] = "; ".join(value)
             writer.writerow(row)
     return filename
+
+
+
+# Save chart / close figure
+def save_chart(name):
+    output = Path("output")
+    output.mkdir(exist_ok=True)
+    filename = output / name
+    plt.tight_layout()
+    plt.savefig(filename, dpi=200)
+    plt.close()
+    return filename
+
+
+# Calculate historical semester averages
+def plot_historical_trends(historical):
+    terms = sorted({(student.year, student.semester) for student in historical},
+                   key=lambda term: (term[0], term[1] == "Fall"))
+    labels = []
+    course_averages = []
+    exam_averages = []
+
+    for year, semester in terms:
+        course_grades = []
+        exam_grades = []
+        for student in historical:
+            if student.year != year or student.semester != semester:
+                continue
+
+            # Use completed historical grades only
+            if any(grade == "" for grade in student.grades.values()):
+                continue
+            if any(student.calculate_category_grade(group) is None for group in CATEGORIES):
+                continue
+            if not isinstance(student.grades["final_exam"], (int, float)):
+                continue
+
+            course_grades.append(student.calculate_current_grade())
+            exam_grades.append(student.grades["final_exam"])
+
+        if course_grades:
+            labels.append(f"{semester} {year}")
+            course_averages.append(np.mean(course_grades))
+            exam_averages.append(np.mean(exam_grades))
+
+    if not labels:
+        return None
+
+    # Make historical grade chart
+    plt.figure(figsize=(10, 5))
+    plt.plot(labels, course_averages, marker="o", label="Average final course grade")
+    plt.plot(labels, exam_averages, marker="s", label="Average final exam score")
+    plt.title("Historical Semester Trends - Synthetic Data")
+    plt.xlabel("Semester")
+    plt.ylabel("Average grade (%)")
+    plt.ylim(0, 100)
+    plt.xticks(rotation=45, ha="right")
+    plt.grid(axis="y", alpha=0.3)
+    plt.legend()
+    return save_chart("historical_trends.png")
+
+
+# Make academic support chart
+def plot_support_summary(counts):
+    labels = ["Priority Academic\nOutreach", "Follow-Up\nRecommended", "On Track",
+              "Insufficient\nInformation"]
+    values = [counts[category] for category in SUPPORT_CATEGORIES]
+
+    plt.figure(figsize=(9, 5))
+    bars = plt.bar(labels, values, color=["#b95551", "#c58c2c", "#38866c", "#888888"])
+    plt.bar_label(bars)
+    plt.title("Academic Support Summary - Synthetic Data")
+    plt.ylabel("Number of students")
+    plt.yticks(range(max(values) + 1))
+    plt.ylim(0, max(values) + 1)
+    return save_chart("support_summary.png")
+
+
+# Plot training data, testing data and regression line
+def plot_exam_regression(x_train, y_train, x_test, y_test, m, b):
+    # Use the training range for the fitted line
+    x_line = np.linspace(min(x_train), max(x_train), 100)
+    y_line = m * x_line + b
+
+    plt.figure(figsize=(8, 5))
+    plt.scatter(x_train, y_train, alpha=0.7, label="Training data (2021-2024)")
+    plt.scatter(x_test, y_test, marker="x", label="Testing data (2025)")
+    plt.plot(x_line, y_line, color="black", label="Regression line (training only)")
+    plt.xlabel("Pre-final weighted grade (%)")
+    plt.ylabel("Actual final exam score (%)")
+    plt.title("Final Exam Regression - Synthetic Data")
+    plt.xlim(0, 100)
+    plt.ylim(0, 105)
+    plt.yticks(range(0, 101, 20))
+    plt.grid(alpha=0.2)
+    plt.legend()
+    return save_chart("final_exam_regression.png")
 

@@ -13,7 +13,8 @@ from analysis import (ASSUMED_PROJECT, TARGET_GRADE, get_regression_data,
                       project_course_grade, required_final_exam)
 from support import classify_support, get_recommendations, create_outreach_message
 from reporting import (save_outreach_messages, save_student_analysis,
-                       print_student_report)
+                       print_student_report, plot_historical_trends,
+                       plot_support_summary, plot_exam_regression)
 
 
 # Run student analysis and save reports
@@ -114,6 +115,19 @@ def main():
         print("\nSimulated outreach drafts:", len(messages))
         print("Saved to:", filename)
         print("No messages sent.")
+
+        # Save charts / skip regression chart if model is unavailable
+        print("\nCharts:")
+        historical_chart = plot_historical_trends(historical)
+        if historical_chart is not None:
+            print("Saved to:", historical_chart)
+        else:
+            print("Historical trends unavailable: no completed records")
+        print("Saved to:", plot_support_summary(counts))
+        if m is not None:
+            print("Saved to:", plot_exam_regression(x_train, y_train, x_test, y_test, m, b))
+        else:
+            print("Regression chart unavailable")
 
     except (OSError, ValueError, csv.Error) as error:
         print("Error:", error)
