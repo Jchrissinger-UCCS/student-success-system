@@ -1,6 +1,7 @@
+
 import csv
 
-# column names
+# CSV column names
 ASSIGNMENTS = [f"assignment_{i}" for i in range(1, 6)]
 QUIZZES = [f"quiz_{i}" for i in range(1, 14)]
 ASSESSMENTS = ASSIGNMENTS + QUIZZES + ["midterm", "project", "final_exam"]
@@ -23,8 +24,9 @@ WEIGHTS = {
     "final_exam": 0.25
 }
 
-# Use only assignments, quizzes and midterm for exam predictions
+# Categories used before the final exam and project
 PRE_FINAL_CATEGORIES = ["assignments", "quizzes", "midterm"]
+
 
 # Student class
 class Student:
@@ -42,24 +44,24 @@ class Student:
     def __str__(self):
         return self.get_summary()
 
-    # Calculate category grade / exclude excused / pending work
+    # Calculate category grade
     def calculate_category_grade(self, category):
         earned = 0
         possible = 0
-        # Quizzes are out of 5 points; other work is out of 100
+
+        # Quizzes are out of 5, everything else is out of 100
         points = 5 if category == "quizzes" else 100
 
         for assessment in CATEGORIES[category]:
             grade = self.grades[assessment]
 
-            # EX is excused and a blank means not graded yet
+            # Skip excused (EX) and ungraded work (blank)
             if grade in ("EX", ""):
                 continue
 
-            # Missing work still counts toward possible points
             possible += points
 
-            # M counts as zero earned points
+            # Missing work (M) counts as zero
             if grade != "M":
                 earned += grade
 
@@ -81,11 +83,11 @@ class Student:
         for category in categories:
             grade = self.calculate_category_grade(category)
 
+            # Only include categories with grades
             if grade is not None:
                 total += grade * WEIGHTS[category]
                 available_weight += WEIGHTS[category]
 
-        # Only use weights from categories with grades
         if available_weight == 0:
             return None
 
@@ -102,14 +104,14 @@ class Student:
         return len([assignment for assignment in ASSIGNMENTS
                     if self.grades[assignment] == "M"])
 
-    # Count missing coursework
+    # Count all missing work
     def count_missing_assessments(self):
         return len(self.get_missing_assessments())
 
 
-# Convert CSV grades / check valid range
+# Convert and check grades
 def parse_grade(value, possible_points):
-    # Remove extra spaces and make letter codes consistent
+    # Remove extra spaces and capitalize letter codes
     value = value.strip().upper()
 
     if value in ("M", "EX", ""):
@@ -123,7 +125,7 @@ def parse_grade(value, possible_points):
     return grade
 
 
-# Read CSV / create list of student objects
+# Load student data from CSV
 def load_students(filename):
     students = []
     student_ids = set()
@@ -131,19 +133,19 @@ def load_students(filename):
     with open(filename, "r", newline="", encoding="utf-8-sig") as file:
         reader = csv.DictReader(file)
 
-        # Make sure the CSV has the expected column names and order
+        # Check CSV column names and order
         if reader.fieldnames != COLUMNS:
             raise ValueError(f"{filename}: Incorrect CSV columns")
 
         for row in reader:
             try:
-                # Check for extra or missing fields in the row
+                # Check for extra or missing fields
                 if None in row or None in row.values():
                     raise ValueError("Incorrect number of columns")
 
                 student_id = row["student_id"].strip()
 
-                # Make sure each student has a unique ID in this file
+                # Check for empty or duplicate IDs
                 if not student_id or student_id in student_ids:
                     raise ValueError("Empty or duplicate student ID")
 
@@ -154,20 +156,20 @@ def load_students(filename):
                 if semester not in ("Spring", "Fall") or not snapshot:
                     raise ValueError("Invalid semester or snapshot")
 
-                # Read and check each assessment grade
+                # Read grades into a dictionary
                 grades = {}
 
                 for assessment in ASSESSMENTS:
                     possible_points = 5 if assessment in QUIZZES else 100
                     grades[assessment] = parse_grade(row[assessment], possible_points)
 
-                # Create a Student object from the CSV row
+                # Create and save student object
                 student = Student(student_id, year, semester, snapshot, grades)
 
                 students.append(student)
                 student_ids.add(student_id)
 
-            # Include the file and line number if a row has an error
+            # Show the file and line number if there is an error
             except ValueError as error:
                 raise ValueError(f"{filename}, line {reader.line_num}: {error}")
 
