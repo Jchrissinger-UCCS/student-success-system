@@ -11,6 +11,25 @@ QUIZZES = [f"quiz_{i}" for i in range(1, 14)]
 ASSESSMENTS = ASSIGNMENTS + QUIZZES + ["midterm", "project", "final_exam"]
 COLUMNS = ["student_id", "year", "semester", "snapshot"] + ASSESSMENTS
 
+# Course categories and weights
+CATEGORIES = {
+    "assignments": ASSIGNMENTS,
+    "quizzes": QUIZZES,
+    "midterm": ["midterm"],
+    "project": ["project"],
+    "final_exam": ["final_exam"]
+}
+
+WEIGHTS = {
+    "assignments": 0.30,
+    "quizzes": 0.20,
+    "midterm": 0.15,
+    "project": 0.10,
+    "final_exam": 0.25
+}
+
+PRE_FINAL_CATEGORIES = ["assignments", "quizzes", "midterm"]
+
 
 # Student class
 class Student:
@@ -27,6 +46,64 @@ class Student:
 
     def __str__(self):
         return self.get_summary()
+
+    # Calculate category grade / exclude excused and pending work
+    def calculate_category_grade(self, category):
+        earned = 0
+        possible = 0
+        points = 5 if category == "quizzes" else 100
+
+        for assessment in CATEGORIES[category]:
+            grade = self.grades[assessment]
+
+            if grade in ("EX", ""):
+                continue
+
+            possible += points
+
+            if grade != "M":
+                earned += grade
+
+        if possible == 0:
+            return None
+
+        # Category percent = earned / possible * 100
+        return earned / possible * 100
+
+    # Calculate weighted grade using available categories
+    def calculate_current_grade(self, categories=None):
+        if categories is None:
+            categories = CATEGORIES
+
+        total = 0
+        available_weight = 0
+
+        for category in categories:
+            grade = self.calculate_category_grade(category)
+
+            if grade is not None:
+                total += grade * WEIGHTS[category]
+                available_weight += WEIGHTS[category]
+
+        if available_weight == 0:
+            return None
+
+        # Current grade = weighted total / available weight
+        return total / available_weight
+
+    # Find confirmed missing work
+    def get_missing_assessments(self):
+        return [assessment for assessment in ASSESSMENTS
+                if self.grades[assessment] == "M"]
+
+    # Count missing assignments only
+    def count_missing_assignments(self):
+        return len([assignment for assignment in ASSIGNMENTS
+                    if self.grades[assignment] == "M"])
+
+    # Count all missing coursework
+    def count_missing_assessments(self):
+        return len(self.get_missing_assessments())
 
 
 # Convert CSV grades / check valid range
@@ -89,25 +166,36 @@ def load_students(filename):
     return students
 
 
-# Test CSV loading
+# Test grade calculations
 def main():
     try:
         current = load_students("students.csv")
         historical = load_students("historical_grades.csv")
 
-        print("CSV Loading Test")
+        print("Grade Calculation Test")
         print("Current students:", len(current))
         print("Historical students:", len(historical))
-        print("Total students:", len(current) + len(historical))
 
         student = current[-1]
+        print("\n", student, sep="")
 
-        print("\nSample current student:")
-        print(student)
-        print("Assignment 1:", student.grades["assignment_1"])
-        print("Assignment 3:", student.grades["assignment_3"])
-        print("Project pending:", student.grades["project"] == "")
-        print("Assessments loaded:", len(student.grades))
+        for category in CATEGORIES:
+            grade = student.calculate_category_grade(category)
+
+            if grade is None:
+                print(f"{category}: N/A")
+            else:
+                print(f"{category}: {grade:.2f}%")
+
+        grade = student.calculate_current_grade()
+        if grade is None:
+            print("Current grade: N/A")
+        else:
+            print(f"Current grade: {grade:.2f}%")
+
+        print("Missing assignments:", student.count_missing_assignments())
+        print("Missing assessments:", student.count_missing_assessments())
+        print("Missing work:", student.get_missing_assessments())
 
     except (OSError, ValueError, csv.Error) as error:
         print("Error:", error)
