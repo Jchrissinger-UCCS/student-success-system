@@ -1,10 +1,9 @@
 import csv
-import math
 from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 
-from analysis import format_exam_goal
+from analysis import format_exam_goal, round_exam_goal
 from student import CATEGORIES
 
 
@@ -100,8 +99,7 @@ def save_student_analysis(results):
             required = row["required_exam"]
             row["exam_goal"] = format_exam_goal(required)
             # Leave impossible or unavailable exam scores blank
-            row["required_exam"] = (math.ceil(max(0, required) * 100) / 100
-                                    if required is not None and required <= 100 else None)
+            row["required_exam"] = round_exam_goal(required)
             for field in fields:
                 value = row[field]
                 if isinstance(value, float):

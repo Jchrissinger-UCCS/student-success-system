@@ -38,7 +38,7 @@ def fit_regression(x, y):
     y_mean = np.mean(y)
 
     denominator = np.sum((x - x_mean) ** 2)
-    if denominator == 0:
+    if np.all(x == x[0]) or denominator == 0:
         raise ValueError("Training grades have no variation")
 
     # m = sum((x - x_mean) * (y - y_mean)) / sum((x - x_mean)**2)
@@ -110,13 +110,27 @@ def required_final_exam(student):
     return (TARGET_GRADE - total) / WEIGHTS["final_exam"]
 
 
-# Format exam goal / round minimum upward
+# Round exam goal upward / remove floating point noise first
+def round_exam_goal(required):
+    if required is None:
+        return None
+
+    hundredths = round(required * 100, 8)
+    if hundredths > 10000:
+        return None
+
+    return math.ceil(max(0, hundredths)) / 100
+
+
+# Format exam goal for reports
 def format_exam_goal(required):
     if required is None:
         return "N/A"
-    if required > 100:
+
+    goal = round_exam_goal(required)
+    if goal is None:
         return "Not attainable through final alone"
-    if required <= 0:
+    if goal == 0:
         return "0.00% (target attainable with zero)"
 
-    return f"{math.ceil(required * 100) / 100:.2f}%"
+    return f"{goal:.2f}%"
