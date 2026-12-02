@@ -2,19 +2,23 @@ import math
 
 # Compare thresholds / account for floating point precision
 def below_threshold(value, threshold):
+    # Treat grades very close to the cutoff as equal to it
     return value < threshold and not math.isclose(value, threshold, rel_tol=0, abs_tol=1e-9)
 
 
 # Determine support category and reasons
 def classify_support(grade, missing_assignments, missing_assessments, prediction):
+    # Cannot assign a support category without a grade
     if grade is None:
         return "Insufficient Information", ["No graded work available"]
 
+    # Check the three grade cutoffs used in this project
     reasons = []
     low_grade = below_threshold(grade, 75)
     very_low_grade = below_threshold(grade, 60)
     low_exam = prediction is not None and below_threshold(prediction, 70)
 
+    # Save all reasons the student may need support
     if very_low_grade:
         reasons.append("Current grade below 60%")
     elif low_grade:
@@ -27,7 +31,7 @@ def classify_support(grade, missing_assignments, missing_assessments, prediction
     if low_exam:
         reasons.append("Estimated final exam below 70%")
 
-    # Priority takes precedence over follow-up
+    # Check priority students first so they are not counted twice
     if very_low_grade or missing_assignments >= 2:
         category = "Priority Academic Outreach"
     elif low_grade or missing_assessments > 0 or low_exam:
@@ -36,6 +40,7 @@ def classify_support(grade, missing_assignments, missing_assessments, prediction
         category = "On Track"
         reasons.append("No current academic support flags")
 
+    # The rules can still use grades and missing work without a prediction
     if prediction is None:
         reasons.append("Grade-based only / prediction unavailable")
 
@@ -49,6 +54,7 @@ def get_recommendations(student, grade, prediction, category):
     if grade is None:
         return ["Review available grades before making a support classification"]
 
+    # Recommend resources based on each reason for support
     missing = student.get_missing_assessments()
     if missing:
         recommendations.append("Instructor follow-up: " + ", ".join(missing))
@@ -66,9 +72,11 @@ def get_recommendations(student, grade, prediction, category):
 
 # Create simulated message for flagged students
 def create_outreach_message(student, grade, prediction, category):
+    # Only create messages for priority and follow-up students
     if category not in ("Priority Academic Outreach", "Follow-Up Recommended"):
         return None
 
+    # Start the message with the fictional student ID
     lines = [f"Student ID: {student.student_id}",
              "Subject: Academic support and next steps", "",
              f"Hello {student.student_id},", ""]
@@ -80,9 +88,11 @@ def create_outreach_message(student, grade, prediction, category):
 
     missing = student.get_missing_assessments()
     if missing:
+        # Change names like assignment_3 to Assignment 3
         items = [item.replace("_", " ").title() for item in missing]
         lines.append("Please contact your instructor to discuss the following missing coursework: " + ", ".join(items) + ".")
 
+    # Add resources that match the student's academic needs
     if grade is not None and below_threshold(grade, 75):
         lines.append("Tutoring may help you review course material and strengthen your understanding.")
 
@@ -94,4 +104,5 @@ def create_outreach_message(student, grade, prediction, category):
 
     lines.extend(["", "Please reach out if you would like help connecting with these resources.",
                   "", "Academic Support Team (simulated)"])
+    # Join the message lines into one string (nothing is sent)
     return "\n".join(lines)
