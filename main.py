@@ -5,6 +5,7 @@ CS 3080 Python Final Project
 
 import csv
 from collections import Counter
+from pathlib import Path
 import numpy as np
 
 from student import load_students, PRE_FINAL_CATEGORIES, CATEGORIES
@@ -122,11 +123,15 @@ def main():
         if historical_chart is not None:
             print("Saved to:", historical_chart)
         else:
+            # Remove outdated chart if no completed records are available
+            (Path("output") / "historical_trends.png").unlink(missing_ok=True)
             print("Historical trends unavailable: no completed records")
         print("Saved to:", plot_support_summary(counts))
         if m is not None:
             print("Saved to:", plot_exam_regression(x_train, y_train, x_test, y_test, m, b))
         else:
+            # Remove outdated chart if predictions are unavailable
+            (Path("output") / "final_exam_regression.png").unlink(missing_ok=True)
             print("Regression chart unavailable")
 
     except (OSError, ValueError, csv.Error) as error:
